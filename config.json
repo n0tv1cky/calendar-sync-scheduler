@@ -77,7 +77,8 @@
 
   "notifications": {
     "enabled": true,
+    "fromEmail": "<YOUR_INSTITUTE_EMAIL>",
     "toEmail": "<YOUR_INSTITUTE_EMAIL>",
-    "note": "One summary email per sync run, only when something actually changed (created/updated/deleted > 0) -- never one email per event. Sent via Gmail API as the same account (gmail.send scope), so fromEmail must match the authenticated account."
+    "note": "One summary email per sync run, only when something actually changed (created/updated/deleted > 0) -- never one email per event. Sent via Gmail API as the same account (gmail.send scope), so fromEmail must be exactly the authenticated account (a single address, not a list). toEmail is the RFC822 To header and may be a comma-separated list of recipients."
   }
 }

@@ -177,15 +177,16 @@ async function main() {
     // Email failures shouldn't fail the whole sync -- the calendar write
     // already succeeded and matters more than the notification about it.
     //
-    // from = toEmail (not looked up via gmail.users.getProfile) deliberately
+    // from = fromEmail (not looked up via gmail.users.getProfile) deliberately
     // -- getProfile needs a broader scope than gmail.send grants (confirmed
-    // live: "insufficient authentication scopes" with only gmail.send), and
-    // the account sending is always the same account receiving, so there's
-    // nothing to actually look up.
+    // live: "insufficient authentication scopes" with only gmail.send), so
+    // it's just config'd directly as the one account that's actually
+    // authenticated. toEmail is separate and may list multiple recipients
+    // (Gmail's To header accepts a comma-separated list).
     try {
       const calendarLink = `https://calendar.google.com/calendar/u/0/r?cid=${encodeURIComponent(config.calendar.id)}`;
       const { subject, html } = buildChangeSummaryEmail({ term: config.term, calendarLink, timeZone: config.timeZone, result });
-      await sendChangeEmail(gmail, { to: config.notifications.toEmail, from: config.notifications.toEmail, subject, html });
+      await sendChangeEmail(gmail, { to: config.notifications.toEmail, from: config.notifications.fromEmail, subject, html });
       console.log(`Sent change-summary email to ${config.notifications.toEmail}.`);
     } catch (err) {
       console.error("WARNING: failed to send change-summary email (sync itself still succeeded):", err.message);
