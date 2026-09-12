@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 
 import { getGoogleAuthClient } from "./lib/googleAuth.mjs";
 import { fetchScheduleWorkbook, parseTimetable, parseLegend } from "./lib/schedule.mjs";
-import { buildDesiredEvents, syncEvents } from "./lib/calendarEvents.mjs";
+import { buildDesiredEvents, buildDesiredExamEvents, looksLikeExamEvent, syncEvents } from "./lib/calendarEvents.mjs";
 import { buildChangeSummaryEmail, sendChangeEmail } from "./lib/notify.mjs";
 import { mergeLocalConfig } from "./lib/configLocal.mjs";
 
@@ -67,6 +67,30 @@ function shouldRunNow(stateFile, intervalMinutes, force) {
   const elapsedMinutes = (Date.now() - lastRun.getTime()) / 60000;
   if (elapsedMinutes >= intervalMinutes - GRACE_MINUTES) return { run: true };
   return { run: false, minutesRemaining: Math.ceil(intervalMinutes - GRACE_MINUTES - elapsedMinutes) };
+}
+
+function logSyncResult(label, result, dryRun) {
+  console.log(`${dryRun ? "[dry-run] " : ""}${label} -- created: ${result.created.length}, adopted: ${result.adopted.length}, updated: ${result.updated.length}, deleted: ${result.deleted.length}, unchanged: ${result.unchanged}`);
+  if (result.created.length) console.log("  created:", result.created.map((e) => e.key).join(", "));
+  if (result.adopted.length) console.log("  adopted:", result.adopted.map((e) => e.key).join(", "));
+  if (result.updated.length) {
+    console.log("  updated:");
+    for (const { key, changes } of result.updated) {
+      console.log(`    ${key}:`);
+      for (const { field, before, after } of changes) console.log(`      ${field}: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
+    }
+  }
+  if (result.deleted.length) console.log("  deleted:", result.deleted.map((e) => `${e.key ?? "untagged-leftover"} (${e.summary})`).join(", "));
+}
+
+function mergeSyncResults(...results) {
+  return {
+    created: results.flatMap((r) => r.created),
+    adopted: results.flatMap((r) => r.adopted),
+    updated: results.flatMap((r) => r.updated),
+    deleted: results.flatMap((r) => r.deleted),
+    unchanged: results.reduce((sum, r) => sum + r.unchanged, 0),
+  };
 }
 
 function appendLog(logFile, entry) {
@@ -134,18 +158,28 @@ async function main() {
     desiredEvents,
     { dryRun },
   );
+  logSyncResult("classes", result, dryRun);
 
-  console.log(`${dryRun ? "[dry-run] " : ""}created: ${result.created.length}, adopted: ${result.adopted.length}, updated: ${result.updated.length}, deleted: ${result.deleted.length}, unchanged: ${result.unchanged}`);
-  if (result.created.length) console.log("  created:", result.created.map((e) => e.key).join(", "));
-  if (result.adopted.length) console.log("  adopted:", result.adopted.map((e) => e.key).join(", "));
-  if (result.updated.length) {
-    console.log("  updated:");
-    for (const { key, changes } of result.updated) {
-      console.log(`    ${key}:`);
-      for (const { field, before, after } of changes) console.log(`      ${field}: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
-    }
-  }
-  if (result.deleted.length) console.log("  deleted:", result.deleted.map((e) => `${e.key ?? "untagged-leftover"} (${e.summary})`).join(", "));
+  // Mid-term/end-term rows are synced as their own pass -- tagged with a
+  // distinct sourceTag (so they never collide with class-tagged events in
+  // listTaggedEvents) and adopted via looksLikeExamEvent instead of
+  // looksLikeClassEvent, so the pre-existing hand-made "Mid Term
+  // Examinations"/"End Term Examinations" events get adopted (tagged +
+  // standardized) rather than duplicated. See buildDesiredExamEvents in
+  // lib/calendarEvents.mjs for why exam cells need their own parsing (they
+  // don't follow the class rows' weekday/weekend column convention).
+  const examEvents = buildDesiredExamEvents(timetableRows, config, legend);
+  console.log(`Parsed ${examEvents.length} exam entry(ies) from the schedule.`);
+
+  const examResult = await syncEvents(
+    calendar,
+    { calendarId: config.calendar.id, sourceTag: `${config.calendar.sourceTag}-exam`, timeZone: config.timeZone },
+    examEvents,
+    { dryRun, isAdoptable: looksLikeExamEvent },
+  );
+  logSyncResult("exams", examResult, dryRun);
+
+  const combinedResult = mergeSyncResults(result, examResult);
 
   // Full per-event detail (not just counts) goes to runs.jsonl -- one JSON
   // object per run, tagged with runId -- specifically so a question like
@@ -160,19 +194,19 @@ async function main() {
     outcome: "ran",
     dryRun,
     counts: {
-      created: result.created.length,
-      adopted: result.adopted.length,
-      updated: result.updated.length,
-      deleted: result.deleted.length,
-      unchanged: result.unchanged,
+      created: combinedResult.created.length,
+      adopted: combinedResult.adopted.length,
+      updated: combinedResult.updated.length,
+      deleted: combinedResult.deleted.length,
+      unchanged: combinedResult.unchanged,
     },
-    created: result.created,
-    adopted: result.adopted,
-    updated: result.updated,
-    deleted: result.deleted,
+    created: combinedResult.created,
+    adopted: combinedResult.adopted,
+    updated: combinedResult.updated,
+    deleted: combinedResult.deleted,
   });
 
-  const totalChanges = result.created.length + result.updated.length + result.deleted.length;
+  const totalChanges = combinedResult.created.length + combinedResult.updated.length + combinedResult.deleted.length;
   if (!dryRun && totalChanges > 0 && config.notifications?.enabled) {
     // Email failures shouldn't fail the whole sync -- the calendar write
     // already succeeded and matters more than the notification about it.
@@ -185,7 +219,7 @@ async function main() {
     // (Gmail's To header accepts a comma-separated list).
     try {
       const calendarLink = `https://calendar.google.com/calendar/u/0/r?cid=${encodeURIComponent(config.calendar.id)}`;
-      const { subject, html } = buildChangeSummaryEmail({ term: config.term, calendarLink, timeZone: config.timeZone, result });
+      const { subject, html } = buildChangeSummaryEmail({ term: config.term, calendarLink, timeZone: config.timeZone, result: combinedResult });
       await sendChangeEmail(gmail, { to: config.notifications.toEmail, from: config.notifications.fromEmail, subject, html });
       console.log(`Sent change-summary email to ${config.notifications.toEmail}.`);
     } catch (err) {
