@@ -71,6 +71,8 @@
   },
 
   "stateFile": "~/.calendar-sync/last-run.json",
+  "cancellationsFile": "~/.calendar-sync/cancellations.json",
+  "cancellationsNote": "Classes you cancelled by deleting their event from the calendar (see lib/cancellations.mjs). The attendance project reads and writes this same file. To un-cancel, restore the event from Google Calendar's bin; if the bin no longer has it, delete its entry under \"cancelled\" here.",
   "logging": {
     "runsLogFile": "~/.calendar-sync/runs.jsonl"
   },

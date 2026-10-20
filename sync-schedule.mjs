@@ -20,10 +20,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { getGoogleAuthClient } from "./lib/googleAuth.mjs";
-import { fetchScheduleWorkbook, parseTimetable, parseLegend } from "./lib/schedule.mjs";
+import { fetchScheduleWorkbookCached, parseTimetable, parseLegend } from "./lib/schedule.mjs";
 import { buildDesiredEvents, buildDesiredExamEvents, looksLikeExamEvent, syncEvents } from "./lib/calendarEvents.mjs";
 import { buildChangeSummaryEmail, sendChangeEmail } from "./lib/notify.mjs";
 import { mergeLocalConfig } from "./lib/configLocal.mjs";
+import { loadCancellations, saveCancellations, listTaggedWithTombstones, reconcileCancellations, cancelledKeySet } from "./lib/cancellations.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -134,7 +135,8 @@ async function main() {
   const gmail = google.gmail({ version: "v1", auth });
 
   console.log(`Fetching schedule workbook (${config.term})...`);
-  const workbook = await fetchScheduleWorkbook(drive, config.scheduleFile.id);
+  const { workbook, fromCache } = await fetchScheduleWorkbookCached(drive, config.scheduleFile.id, path.dirname(stateFile));
+  console.log(fromCache ? "  unchanged since last download -- using the cached copy." : "  downloaded (changed, or first run).");
   const timetableRows = parseTimetable(workbook, config.scheduleFile.sheetName, config.scheduleFile.legendMarker);
   const legend = parseLegend(workbook, config.scheduleFile.sheetName, config.scheduleFile.legendMarker);
 
@@ -149,14 +151,35 @@ async function main() {
     }
   }
 
-  const desiredEvents = buildDesiredEvents(timetableRows, config, legend);
-  console.log(`Parsed ${desiredEvents.length} class session(s) from the schedule.`);
+  // Classes the user cancelled by deleting their calendar event -- see
+  // lib/cancellations.mjs. Read before building the desired events, so a
+  // cancelled class isn't recreated and doesn't count toward numbering.
+  const cancellationsFile = expandHome(config.cancellationsFile);
+  const store = loadCancellations(cancellationsFile);
+  const listing = await listTaggedWithTombstones(calendar, config.calendar.id, config.calendar.sourceTag);
+  const cancellations = reconcileCancellations(store, listing);
+  if (cancellations.seeded) console.log(`Cancellations store created; ${store.deletedBySync.length} pre-existing deleted event(s) recorded as this tool's own.`);
+  for (const c of cancellations.added) console.log(`  cancelled by you (event deleted): ${c.key}`);
+  for (const c of cancellations.restored) console.log(`  un-cancelled (event restored): ${c.key}`);
+  // Saved before any delete below, and again inside onBeforeDelete: an id
+  // missing from deletedBySync would later read as a user cancellation.
+  if (!dryRun) saveCancellations(cancellationsFile, store);
+
+  const desiredEvents = buildDesiredEvents(timetableRows, config, legend, cancelledKeySet(store));
+  console.log(`Parsed ${desiredEvents.length} class session(s) from the schedule (${Object.keys(store.cancelled).length} cancelled on the calendar left out).`);
 
   const result = await syncEvents(
     calendar,
     { calendarId: config.calendar.id, sourceTag: config.calendar.sourceTag, timeZone: config.timeZone },
     desiredEvents,
-    { dryRun },
+    {
+      dryRun,
+      existing: listing.live,
+      onBeforeDelete: (eventId) => {
+        store.deletedBySync.push(eventId);
+        saveCancellations(cancellationsFile, store);
+      },
+    },
   );
   logSyncResult("classes", result, dryRun);
 
@@ -179,7 +202,7 @@ async function main() {
   );
   logSyncResult("exams", examResult, dryRun);
 
-  const combinedResult = mergeSyncResults(result, examResult);
+  const combinedResult = { ...mergeSyncResults(result, examResult), cancelledByUser: cancellations.added, uncancelled: cancellations.restored };
 
   // Full per-event detail (not just counts) goes to runs.jsonl -- one JSON
   // object per run, tagged with runId -- specifically so a question like
@@ -204,9 +227,11 @@ async function main() {
     adopted: combinedResult.adopted,
     updated: combinedResult.updated,
     deleted: combinedResult.deleted,
+    cancelledByUser: combinedResult.cancelledByUser,
+    uncancelled: combinedResult.uncancelled,
   });
 
-  const totalChanges = combinedResult.created.length + combinedResult.updated.length + combinedResult.deleted.length;
+  const totalChanges = combinedResult.created.length + combinedResult.updated.length + combinedResult.deleted.length + combinedResult.cancelledByUser.length + combinedResult.uncancelled.length;
   if (!dryRun && totalChanges > 0 && config.notifications?.enabled) {
     // Email failures shouldn't fail the whole sync -- the calendar write
     // already succeeded and matters more than the notification about it.
