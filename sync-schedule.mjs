@@ -244,7 +244,7 @@ async function main() {
     // (Gmail's To header accepts a comma-separated list).
     try {
       const calendarLink = `https://calendar.google.com/calendar/u/0/r?cid=${encodeURIComponent(config.calendar.id)}`;
-      const { subject, html } = buildChangeSummaryEmail({ term: config.term, calendarLink, timeZone: config.timeZone, result: combinedResult });
+      const { subject, html } = buildChangeSummaryEmail({ term: config.term, calendarLink, calendarName: config.calendar.name, timeZone: config.timeZone, result: combinedResult });
       await sendChangeEmail(gmail, { to: config.notifications.toEmail, from: config.notifications.fromEmail, subject, html });
       console.log(`Sent change-summary email to ${config.notifications.toEmail}.`);
     } catch (err) {

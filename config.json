@@ -42,7 +42,9 @@
   "calendar": {
     "id": "<YOUR_GOOGLE_CALENDAR_ID>",
     "note": "The user's existing 'Term I Schedule' calendar -- already has ~60 manually-created events on it in a fixed convention (see lib/calendarEvents.mjs), which this sync adopts/tags rather than duplicating. Term 2 syncs into the same calendar under its own sourceTag: the sync deletes every event carrying its tag that the sheet no longer lists, so sharing term 1's tag would wipe all of term 1's events.",
-    "sourceTag": "msdsm-schedule-sync-term2"
+    "sourceTag": "msdsm-schedule-sync-term2",
+    "name": "Term II Schedule",
+    "nameNote": "Shown as the calendar link's text in the change email."
   },
 
   "instituteColors": {
