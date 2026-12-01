@@ -58,3 +58,10 @@ Key design points:
 - **`inspect-calendar.mjs`** is a one-off, read-only debugging tool (not part of the sync pipeline) used to learn the existing hand-made events' color/description conventions before `lib/calendarEvents.mjs` was written to match them — deliberately avoids `calendarList.list()`/`colors.get()` since those need broader scopes than the real sync ever requests.
 
 There is no `README.md` in this repo yet beyond what's here and in code comments — the `.mjs`/`.sh` file headers carry most of the "why," each the result of a real bug found live (see the comments cited above for the specifics).
+
+## Switching terms (done for Term 2 on 2026-12-01)
+
+- `config.local.json`: new `scheduleFile.id`, Zoom link (term 2 has only a registration link, so `meetingId`/`passcode` are blank and left out of event descriptions), `readingMaterialFolder` (blank until known). Term 1's copy is at `~/.calendar-sync/config.local.term1.json`.
+- `config.json`: `term`, `scheduleFile.sheetName` (term 2's tab is "Time Table"), `subjectCodeMap`, and a **new `calendar.sourceTag` per term**. The sync deletes every event with its tag that the sheet no longer lists, so reusing the old tag on a new sheet would delete all of the previous term's events.
+- Term 2 sheet quirks handled in `lib/schedule.mjs`: dates read as "December 1, 2026"; IIT classes are prefixed "IIT Indore" (only a bare "IIT Indore"/"IIM Indore" is a placeholder); DSM 205-207 have no abbreviation (written as "dsm 206 (2)" or just "207 (1)", titled with the code). `buildDesiredEvents` reads every slot column on every day, because immersion weekdays (Dec 14-28) use the daytime columns. The daytime slots are labelled `Daytime-I..IV`, so keys never clash with the evening `Session-I/II`.
+

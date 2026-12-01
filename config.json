@@ -1,10 +1,10 @@
 {
-  "term": "MSDSM Batch 6 - Term 1",
+  "term": "MSDSM Batch 6 - Term 2",
 
   "scheduleFile": {
     "id": "<YOUR_SCHEDULE_SHEET_ID>",
     "note": "Raw .xlsx on Drive (view-only) -- read via Drive files.get(alt=media) + the xlsx package, not the Sheets API. Same file scripts/attendance uses.",
-    "sheetName": "Sheet1",
+    "sheetName": "Time Table",
     "legendMarker": "Course Code",
     "headerRow": {
       "date": "Date",
@@ -13,15 +13,12 @@
   },
 
   "subjectCodeMap": {
-    "ME": "DSM 107",
-    "MC": "DSM 104",
-    "BR": "DSM 106",
-    "SM": "DSM 108",
-    "MP": "DSM 109",
-    "PS": "DSM 101",
-    "PFDS": "DSM 102",
-    "DS": "DSM 103"
+    "MM": "DSM 201",
+    "OB": "DSM 202",
+    "OM": "DSM 203",
+    "UFSFF": "DSM 204"
   },
+  "subjectCodeMapNote": "Term 2. DSM 205-207 have no abbreviation in the legend; cells write them as \"IIT Indore dsm 206 (2)\" or \"IIT Indore 207 (1)\", which lib/schedule.mjs resolves directly. Term 1's map (ME, MC, BR, SM, MP, PS, PFDS, DS) is in git history",
 
   "nonClassMarkers": ["holiday", "mid term", "end term", "iim indore", "iit indore"],
 
@@ -31,19 +28,21 @@
       { "column": 3, "label": "Session-II", "start": "20:15", "end": "21:15" }
     ],
     "weekend": [
-      { "column": 4, "label": "Session-I", "start": "10:45", "end": "11:45" },
-      { "column": 5, "label": "Session-II", "start": "12:00", "end": "13:00" },
-      { "column": 6, "label": "Session-III", "start": "14:45", "end": "15:45" },
-      { "column": 7, "label": "Session-IV", "start": "16:00", "end": "17:00" }
+      { "column": 4, "label": "Daytime-I", "start": "10:45", "end": "11:45" },
+      { "column": 5, "label": "Daytime-II", "start": "12:00", "end": "13:00" },
+      { "column": 6, "label": "Daytime-III", "start": "14:45", "end": "15:45" },
+      { "column": 7, "label": "Daytime-IV", "start": "16:00", "end": "17:00" }
     ]
   },
+
+  "timeSlotsNote": "Labels are part of each event's key (course|date|label), so every column needs its own. Term 2 renamed the daytime columns from Session-I..IV to Daytime-I..IV: during the Dec 14-28 campus immersion, weekdays use them too, and exam rows fill the 7 pm and 10:45 columns on the same day, so 'Session-I' would have named two different slots.",
 
   "timeZone": "Asia/Kolkata",
 
   "calendar": {
     "id": "<YOUR_GOOGLE_CALENDAR_ID>",
-    "note": "The user's existing 'Term I Schedule' calendar -- already has ~60 manually-created events on it in a fixed convention (see lib/calendarEvents.mjs), which this sync adopts/tags rather than duplicating.",
-    "sourceTag": "msdsm-schedule-sync"
+    "note": "The user's existing 'Term I Schedule' calendar -- already has ~60 manually-created events on it in a fixed convention (see lib/calendarEvents.mjs), which this sync adopts/tags rather than duplicating. Term 2 syncs into the same calendar under its own sourceTag: the sync deletes every event carrying its tag that the sheet no longer lists, so sharing term 1's tag would wipe all of term 1's events.",
+    "sourceTag": "msdsm-schedule-sync-term2"
   },
 
   "instituteColors": {
