@@ -103,6 +103,7 @@ async function main() {
   const args = process.argv.slice(2);
   const dryRun = args.includes("--dry-run");
   const force = args.includes("--force") || dryRun;
+  const noEmail = args.includes("--no-email"); // for bulk edits nobody needs a summary of
   // Groups every log line from one invocation so a later grep/jq over
   // runs.jsonl can pull out exactly one run's full detail, not just its
   // summary counts.
@@ -232,7 +233,7 @@ async function main() {
   });
 
   const totalChanges = combinedResult.created.length + combinedResult.updated.length + combinedResult.deleted.length + combinedResult.cancelledByUser.length + combinedResult.uncancelled.length;
-  if (!dryRun && totalChanges > 0 && config.notifications?.enabled) {
+  if (!dryRun && !noEmail && totalChanges > 0 && config.notifications?.enabled) {
     // Email failures shouldn't fail the whole sync -- the calendar write
     // already succeeded and matters more than the notification about it.
     //
