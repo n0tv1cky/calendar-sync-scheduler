@@ -6,8 +6,7 @@
   "description": "Syncs the MSDSM class schedule sheet into a Google Calendar, creating/updating/deleting events as the sheet changes.",
   "scripts": {
     "sync": "node sync-schedule.mjs",
-    "sync:dry": "node sync-schedule.mjs --dry-run",
-    "sync:force": "node sync-schedule.mjs --force"
+    "sync:dry": "node sync-schedule.mjs --dry-run"
   },
   "dependencies": {
     "googleapis": "^174.0.1",

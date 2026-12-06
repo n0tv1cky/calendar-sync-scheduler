@@ -2,16 +2,10 @@
 // Calendar. Safe to run as often as you like -- idempotent reconciliation
 // via lib/calendarEvents.mjs.
 //
-// Runs only within config.sync.activeHours (in config.timeZone), at most
-// every config.sync.intervalMinutes -- both configurable, no code changes
-// needed to adjust either. install-launchd.sh reads the same config to
-// schedule launchd's wakeups to land exactly on those active-hours
-// boundaries (so nothing even wakes up outside the window, not just a
-// no-op check-in), but this script enforces both checks itself too as a
-// safety net -- a stale/misconfigured launchd job, a manual double-run, or
-// RunAtLoad firing right after a scheduled run should still behave
-// correctly on its own. `--force` bypasses both checks (used by
-// `npm run sync:force` and by `--dry-run`, which always implies it).
+// When it runs is decided by the automation hub (projects/automation-hub),
+// which writes nothing here but reads the standard result this script
+// writes to $HUB_RESULT_FILE. The script itself has no time or interval
+// checks.
 
 import { google } from "googleapis";
 import fs from "node:fs";
@@ -37,37 +31,9 @@ function loadConfig() {
   return mergeLocalConfig(__dirname, JSON.parse(raw));
 }
 
-// "HH:MM" compared against the current time-of-day *in config.timeZone*,
-// not the machine's local time -- matters if this ever runs on a host set
-// to a different zone than the schedule's own (Asia/Kolkata).
-function isWithinActiveHours(activeHours, timeZone, now = new Date()) {
-  const nowHHMM = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now);
-  return nowHHMM >= activeHours.start && nowHHMM <= activeHours.end;
-}
-
-// GRACE_MINUTES matters more than it looks like it should: launchd fires
-// this exactly on the hour, but the previous run's persisted lastRun
-// timestamp lands a few seconds AFTER that (script startup + the actual
-// Drive/Calendar API round-trip) -- confirmed live, a real run completed at
-// 08:00:10, and the very next hourly firing at 09:00:00 was then only
-// 59m56s past it, just under the un-grace'd 60min threshold, and got
-// skipped. Without slack, that pattern repeats every single hour (each
-// skip leaves lastRun stale, so the hour after THAT one is ~119m late and
-// runs, restarting the same few-seconds-short cycle) -- i.e. an "hourly"
-// sync silently settles into running every OTHER hour, forever, with no
-// error or warning anywhere. A few minutes of grace comfortably absorbs
-// normal run latency while still preventing a genuine double-fire (e.g. a
-// manual run seconds after a scheduled one) from double-counting.
-const GRACE_MINUTES = 3;
-
-function shouldRunNow(stateFile, intervalMinutes, force) {
-  if (force) return { run: true };
-  if (!fs.existsSync(stateFile)) return { run: true };
-  const state = JSON.parse(fs.readFileSync(stateFile, "utf8"));
-  const lastRun = new Date(state.lastRun);
-  const elapsedMinutes = (Date.now() - lastRun.getTime()) / 60000;
-  if (elapsedMinutes >= intervalMinutes - GRACE_MINUTES) return { run: true };
-  return { run: false, minutesRemaining: Math.ceil(intervalMinutes - GRACE_MINUTES - elapsedMinutes) };
+function hubResult(result, summary) {
+  const file = process.env.HUB_RESULT_FILE;
+  if (file) fs.writeFileSync(file, JSON.stringify({ result, summary }));
 }
 
 function logSyncResult(label, result, dryRun) {
@@ -102,7 +68,6 @@ function appendLog(logFile, entry) {
 async function main() {
   const args = process.argv.slice(2);
   const dryRun = args.includes("--dry-run");
-  const force = args.includes("--force") || dryRun;
   const noEmail = args.includes("--no-email"); // for bulk edits nobody needs a summary of
   // Groups every log line from one invocation so a later grep/jq over
   // runs.jsonl can pull out exactly one run's full detail, not just its
@@ -110,22 +75,7 @@ async function main() {
   const runId = `${new Date().toISOString()}-${Math.random().toString(36).slice(2, 8)}`;
 
   const config = loadConfig();
-  const intervalMinutes = config.sync?.intervalMinutes ?? 60;
-  const activeHours = config.sync?.activeHours ?? { start: "00:00", end: "23:59" };
-
-  if (!force && !isWithinActiveHours(activeHours, config.timeZone)) {
-    console.log(`Skipping -- outside active hours (${activeHours.start}-${activeHours.end} ${config.timeZone}, config.sync.activeHours). Use --force to override.`);
-    appendLog(expandHome(config.logging.runsLogFile), { runId, ts: new Date().toISOString(), outcome: "skipped-outside-hours" });
-    return;
-  }
-
   const stateFile = expandHome(config.stateFile);
-  const gate = shouldRunNow(stateFile, intervalMinutes, force);
-  if (!gate.run) {
-    console.log(`Skipping -- last sync was under ${intervalMinutes}min ago (config.sync.intervalMinutes). ~${gate.minutesRemaining}min until next sync. Use --force to override.`);
-    appendLog(expandHome(config.logging.runsLogFile), { runId, ts: new Date().toISOString(), outcome: "skipped", minutesRemaining: gate.minutesRemaining });
-    return;
-  }
 
   const clientSecretFile = path.join(__dirname, config.googleOAuth.clientSecretFile);
   const tokenFile = expandHome(config.googleOAuth.tokenFile);
@@ -237,17 +187,17 @@ async function main() {
     // Email failures shouldn't fail the whole sync -- the calendar write
     // already succeeded and matters more than the notification about it.
     //
-    // from = fromEmail (not looked up via gmail.users.getProfile) deliberately
+    // from (not looked up via gmail.users.getProfile) deliberately
     // -- getProfile needs a broader scope than gmail.send grants (confirmed
     // live: "insufficient authentication scopes" with only gmail.send), so
     // it's just config'd directly as the one account that's actually
-    // authenticated. toEmail is separate and may list multiple recipients
-    // (Gmail's To header accepts a comma-separated list).
+    // authenticated. `to` is a list (joined into one To header).
     try {
       const calendarLink = `https://calendar.google.com/calendar/u/0/r?cid=${encodeURIComponent(config.calendar.id)}`;
       const { subject, html } = buildChangeSummaryEmail({ term: config.term, calendarLink, calendarName: config.calendar.name, timeZone: config.timeZone, result: combinedResult });
-      await sendChangeEmail(gmail, { to: config.notifications.toEmail, from: config.notifications.fromEmail, subject, html });
-      console.log(`Sent change-summary email to ${config.notifications.toEmail}.`);
+      const to = [].concat(config.notifications.to ?? []).join(", ");
+      await sendChangeEmail(gmail, { to, from: config.notifications.from, subject, html });
+      console.log("Sent change-summary email.");
     } catch (err) {
       console.error("WARNING: failed to send change-summary email (sync itself still succeeded):", err.message);
     }
@@ -257,6 +207,11 @@ async function main() {
     fs.mkdirSync(path.dirname(stateFile), { recursive: true });
     fs.writeFileSync(stateFile, JSON.stringify({ lastRun: new Date().toISOString(), runId }, null, 2));
   }
+  const c = combinedResult;
+  const parts = [[c.created.length, "added"], [c.updated.length, "updated"], [c.deleted.length, "removed"],
+    [c.cancelledByUser.length, "cancelled"], [c.uncancelled.length, "restored"]]
+    .filter(([n]) => n).map(([n, w]) => `${n} ${w}`);
+  hubResult(totalChanges ? "ok" : "nothing", parts.join(" · ") || "no changes");
 }
 
 main().catch((err) => {
@@ -272,5 +227,6 @@ main().catch((err) => {
   } catch {
     // config itself may be what's broken -- don't let logging-the-failure fail the process differently than the original error already will.
   }
+  try { hubResult("failed", String(err.message).slice(0, 200)); } catch { /* ignore */ }
   process.exit(1);
 });

@@ -1,5 +1,7 @@
 # Running a background job reliably on a MacBook (launchd, lid-closed, TCC)
 
+> Historical (2026-08). Scheduling, wake-ups and active-hours checks now live in the automation hub (`projects/automation-hub`); the scripts named below were removed on 2026-12-06. The TCC and PATH gotchas still apply.
+
 Distilled from building `scripts/calendar-sync`'s scheduled sync + its
 lid-closed wake workaround, including three real failures hit and fixed
 along the way. Written down so any future script here that needs to run

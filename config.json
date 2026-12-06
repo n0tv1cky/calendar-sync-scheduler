@@ -1,6 +1,5 @@
 {
   "term": "MSDSM Batch 6 - Term 2",
-
   "scheduleFile": {
     "id": "<YOUR_SCHEDULE_SHEET_ID>",
     "note": "Raw .xlsx on Drive (view-only) -- read via Drive files.get(alt=media) + the xlsx package, not the Sheets API. Same file scripts/attendance uses.",
@@ -11,7 +10,6 @@
       "day": "Day"
     }
   },
-
   "subjectCodeMap": {
     "MM": "DSM 201",
     "OB": "DSM 202",
@@ -19,26 +17,57 @@
     "UFSFF": "DSM 204"
   },
   "subjectCodeMapNote": "Term 2. DSM 205-207 have no abbreviation in the legend; cells write them as \"IIT Indore dsm 206 (2)\" or \"IIT Indore 207 (1)\", which lib/schedule.mjs resolves directly. Term 1's map (ME, MC, BR, SM, MP, PS, PFDS, DS) is in git history",
-
-  "nonClassMarkers": ["holiday", "mid term", "end term", "iim indore", "iit indore"],
-
+  "nonClassMarkers": [
+    "holiday",
+    "mid term",
+    "end term",
+    "iim indore",
+    "iit indore"
+  ],
   "timeSlots": {
     "weekday": [
-      { "column": 2, "label": "Session-I", "start": "19:00", "end": "20:00" },
-      { "column": 3, "label": "Session-II", "start": "20:15", "end": "21:15" }
+      {
+        "column": 2,
+        "label": "Session-I",
+        "start": "19:00",
+        "end": "20:00"
+      },
+      {
+        "column": 3,
+        "label": "Session-II",
+        "start": "20:15",
+        "end": "21:15"
+      }
     ],
     "weekend": [
-      { "column": 4, "label": "Daytime-I", "start": "10:45", "end": "11:45" },
-      { "column": 5, "label": "Daytime-II", "start": "12:00", "end": "13:00" },
-      { "column": 6, "label": "Daytime-III", "start": "14:45", "end": "15:45" },
-      { "column": 7, "label": "Daytime-IV", "start": "16:00", "end": "17:00" }
+      {
+        "column": 4,
+        "label": "Daytime-I",
+        "start": "10:45",
+        "end": "11:45"
+      },
+      {
+        "column": 5,
+        "label": "Daytime-II",
+        "start": "12:00",
+        "end": "13:00"
+      },
+      {
+        "column": 6,
+        "label": "Daytime-III",
+        "start": "14:45",
+        "end": "15:45"
+      },
+      {
+        "column": 7,
+        "label": "Daytime-IV",
+        "start": "16:00",
+        "end": "17:00"
+      }
     ]
   },
-
   "timeSlotsNote": "Labels are part of each event's key (course|date|label), so every column needs its own. Term 2 renamed the daytime columns from Session-I..IV to Daytime-I..IV: during the Dec 14-28 campus immersion, weekdays use them too, and exam rows fill the 7 pm and 10:45 columns on the same day, so 'Session-I' would have named two different slots.",
-
   "timeZone": "Asia/Kolkata",
-
   "calendar": {
     "id": "<YOUR_GOOGLE_CALENDAR_ID>",
     "note": "The user's existing 'Term I Schedule' calendar -- already has ~60 manually-created events on it in a fixed convention (see lib/calendarEvents.mjs), which this sync adopts/tags rather than duplicating. Term 2 syncs into the same calendar under its own sourceTag: the sync deletes every event carrying its tag that the sheet no longer lists, so sharing term 1's tag would wipe all of term 1's events.",
@@ -46,42 +75,32 @@
     "name": "Term II Schedule",
     "nameNote": "Shown as the calendar link's text in the change email."
   },
-
   "instituteColors": {
     "IIT Indore": "11",
     "IIM Indore": null
   },
-
   "zoom": {
     "meetingLink": "<YOUR_ZOOM_MEETING_LINK>",
     "meetingId": "<YOUR_ZOOM_MEETING_ID>",
     "passcode": "<YOUR_ZOOM_PASSCODE>"
   },
-
   "readingMaterialFolder": "<YOUR_READING_MATERIAL_DRIVE_FOLDER_URL>",
-
-  "sync": {
-    "intervalMinutes": 60,
-    "activeHours": { "start": "08:00", "end": "20:00" },
-    "note": "Syncs every intervalMinutes, but only within activeHours (in timeZone above) -- outside that window, install-launchd.sh doesn't even schedule a wakeup, so nothing runs at all, not just a no-op check-in. A manually-run --force sync ignores both the interval and the active-hours window."
-  },
-
   "googleOAuth": {
     "clientSecretFile": "./oauth-client.json",
     "tokenFile": "~/.calendar-sync/google-oauth-token.json"
   },
-
   "stateFile": "~/.calendar-sync/last-run.json",
   "cancellationsFile": "~/.calendar-sync/cancellations.json",
   "cancellationsNote": "Classes you cancelled by deleting their event from the calendar (see lib/cancellations.mjs). The attendance project reads and writes this same file. To un-cancel, restore the event from Google Calendar's bin; if the bin no longer has it, delete its entry under \"cancelled\" here.",
   "logging": {
     "runsLogFile": "~/.calendar-sync/runs.jsonl"
   },
-
   "notifications": {
     "enabled": true,
-    "fromEmail": "<YOUR_INSTITUTE_EMAIL>",
-    "toEmail": "<YOUR_INSTITUTE_EMAIL>",
-    "note": "One summary email per sync run, only when something actually changed (created/updated/deleted > 0) -- never one email per event. Sent via Gmail API as the same account (gmail.send scope), so fromEmail must be exactly the authenticated account (a single address, not a list). toEmail is the RFC822 To header and may be a comma-separated list of recipients."
+    "from": "<YOUR_INSTITUTE_EMAIL>",
+    "to": [
+      "<YOUR_INSTITUTE_EMAIL>"
+    ],
+    "note": "One summary email per sync run, only when something changed. from: the signed-in Gmail account; to: list of recipients."
   }
 }

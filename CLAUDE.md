@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-Syncs the MSDSM class schedule (a raw `.xlsx` on Drive) into a Google Calendar, creating/updating/deleting events as the sheet changes. Runs unattended via `launchd`, on an hourly interval, only within a configured active-hours window — see `sync-schedule.mjs`'s header comment for the two-gate (launchd scheduling + the script's own `isWithinActiveHours`/`shouldRunNow` checks) design.
+Syncs the MSDSM class schedule (a raw `.xlsx` on Drive) into a Google Calendar, creating/updating/deleting events as the sheet changes. Runs unattended by the automation hub (`projects/automation-hub`, manifest `calendar-sync.json`), which owns the schedule, pausing, locking and keep-awake; this script has no time checks of its own and writes the hub's standard result to `$HUB_RESULT_FILE`. Its runnable settings are edited from the hub page.
 
 Unlike the sibling `zoom-recordings`/`attendance` projects, this one had **no prior git history** — it was created directly in the split-out `projects/` layout on 2026-08-27, so its single initial commit already reflects the scrubbed-config convention described below; there's no pre-split history to worry about here.
 
@@ -30,9 +30,7 @@ npm run sync:force        # --force: bypass the active-hours/interval gate and s
 node inspect-calendar.mjs [calendarId ...]  # one-off read-only inspector, not part of the sync pipeline -- see its header comment
 ```
 
-**Redeploying `run.sh` after editing it:** launchd runs a copy of this outside `~/Documents` (macOS TCC blocks background/non-GUI processes from executing scripts that live inside `~/Documents`). Re-run `install-launchd.sh` after editing `run.sh` (it redeploys the copy and reinstalls the LaunchAgent) — see that script's header. Also re-run `install-launchd.sh` after changing `config.json`'s `sync.intervalMinutes` or `sync.activeHours`, since the LaunchAgent's `StartCalendarInterval` entries are generated from those values and won't update themselves.
 
-`install-launchd.sh` and `install-wake-scheduler.sh` both hardcode `REPO_DIR="/Users/n0tv1cky/Documents/Personal/masters/projects/calendar-sync"` — if this repo is ever moved again, update `REPO_DIR` in both and re-run them, or the unattended job will silently break (this happened during the 2026-08-27 split and had to be fixed by hand across all three sibling projects).
 
 ## OAuth credentials
 
@@ -53,8 +51,6 @@ Key design points:
 - **Schedule download** is skipped when Drive's `md5Checksum` matches the cached copy (`fetchScheduleWorkbookCached`, `~/.calendar-sync/schedule-cache.xlsx`).
 - **Adopting pre-existing events**: ~60 events on the target calendar were created by hand before this tool existed, so they carry none of the tagging above. `findAdoptableEvent` looks for an untagged event occupying a desired event's exact time slot and adopts it (tags + updates it) instead of inserting a duplicate — but only when exactly one untagged candidate is found; zero or multiple candidates are left alone rather than guessed at.
 - **Timezone-correct comparisons**: event start/end times are always compared and written with a real UTC offset (`withOffset()` in `lib/calendarEvents.mjs`), not a bare local-time string — Calendar's API always returns offset-inclusive datetimes, so comparing against a bare string never matched and caused every single event to be re-patched on every run (confirmed live: "updated: 139" for a sheet with zero actual changes).
-- **Active-hours/interval gating** (`sync-schedule.mjs`): enforced twice — once by `install-launchd.sh` only scheduling wakeups inside the window, and again by the script's own `isWithinActiveHours`/`shouldRunNow` checks, as a safety net for a stale plist, a manual double-run, or a `RunAtLoad` firing right after a scheduled run. `GRACE_MINUTES = 3` in `shouldRunNow` matters more than it looks — without it, run-latency alone (a few seconds between `lastRun` being persisted and the next hourly firing) can push an "hourly" sync into silently running only every *other* hour, forever, with no error (confirmed live, see the comment above `GRACE_MINUTES`).
-- **Optional lid-closed wake workaround** (`schedule-wakeups.sh` + `install-wake-scheduler.sh`, a root `LaunchDaemon`, not installed by default) mirrors the sibling `zoom-recordings` project's own wake scheduler — see `docs/background-automation.md` for the shared pattern. Genuinely optional; scheduled wake is only reliable on AC power.
 - **`inspect-calendar.mjs`** is a one-off, read-only debugging tool (not part of the sync pipeline) used to learn the existing hand-made events' color/description conventions before `lib/calendarEvents.mjs` was written to match them — deliberately avoids `calendarList.list()`/`colors.get()` since those need broader scopes than the real sync ever requests.
 
 There is no `README.md` in this repo yet beyond what's here and in code comments — the `.mjs`/`.sh` file headers carry most of the "why," each the result of a real bug found live (see the comments cited above for the specifics).
